@@ -187,7 +187,18 @@ export default class DNSResolver {
 
     let fromMax = false;
     let promisedTasks = null;
-    if (!isBlfSetup && this.bgBwInit) {
+    // A custom primary (for example a filtering Gateway DoH endpoint)
+    // must never be bypassed by the bg-bw-init shortcut below: while the
+    // blocklist filter is still downloading, that branch sends the query
+    // to max.rethinkdns.com, an unfiltered public resolver, so the
+    // filtering primary is never consulted at all. With the default
+    // Cloudflare primary, Max is fine; with a custom primary, use it
+    // even while blocklists are still downloading, and still kick off
+    // the blocklist download in the background.
+    const isCustomPrimary =
+      envutil.primaryDohResolver() !==
+      "https://cloudflare-dns.com/dns-query";
+    if (!isBlfSetup && this.bgBwInit && !isCustomPrimary) {
       const alt = this.ofMax(userBlockstamp);
       fromMax = true;
       this.log.d(rxid, "bg-bw-init; upstream to max", alt);
@@ -199,6 +210,20 @@ export default class DNSResolver {
           ts,
           req,
           this.determineDohResolvers(alt, /* forceDoh */ true),
+          rawpacket,
+          decodedpacket
+        ),
+      ]);
+    } else if (!isBlfSetup && this.bgBwInit && isCustomPrimary) {
+      this.log.d(rxid, "bg-bw-init; custom primary, skipping max");
+      dispatcher(this.bw.init(rxid));
+      promisedTasks = await Promise.allSettled([
+        Promise.resolve(), // placeholder promise that never rejects
+        this.resolveDnsUpstream(
+          rxid,
+          ts,
+          req,
+          this.determineDohResolvers(userDns, forceUserDns),
           rawpacket,
           decodedpacket
         ),
