@@ -19,6 +19,14 @@ export default {
 };
 
 function serveDoh(request, env, ctx) {
+  // Set the live env on every request, before anything else. The
+  // "prepare" event below is sticky, so it only fires once per isolate;
+  // relying on it alone would leave a warm isolate (or a manager built
+  // before wenv existed) reading stale / default env values forever.
+  // EnvManager.get() consults globalThis.wenv live, so this makes
+  // dashboard variables such as CF_DNS_RESOLVER_URL take effect.
+  globalThis.wenv = env;
+
   // on Workers, the network-context is only available in an event listener
   // and so, publish system prepare from here instead of from main which
   // runs in global-scope.

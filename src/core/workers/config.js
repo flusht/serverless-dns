@@ -27,9 +27,12 @@ function prep(arg) {
   // developers.cloudflare.com/workers/runtime-apis/fetch-event/#parameters
   globalThis.wenv = wenv;
 
-  if (!globalThis.envManager) {
-    globalThis.envManager = new EnvManager();
-  }
+  // Always (re)create the manager after wenv is set. Its runtime is
+  // captured at construction, and a manager built before wenv existed
+  // mis-detects the runtime as "node" (webpack's Node polyfill provides
+  // a `process` global) and then never reads Workers env vars, so a
+  // dashboard variable such as CF_DNS_RESOLVER_URL would be ignored.
+  globalThis.envManager = new EnvManager();
 
   const isProd = wenv.WORKER_ENV === "production";
   const lvl = wenv.LOG_LEVEL;

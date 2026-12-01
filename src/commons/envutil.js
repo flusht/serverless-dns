@@ -151,9 +151,21 @@ export function dohResolvers() {
   if (!envManager) return null;
 
   if (isWorkers()) {
+    const primary = primaryDohResolver();
+    const secondary = secondaryDohResolver();
+    // Do not race a custom primary against the public secondary.
+    // resolveDnsUpstream uses Promise.any over the resolvers, so the
+    // fastest answer wins — if the primary is a filtering resolver
+    // (for example a Cloudflare Gateway DoH endpoint), the unfiltered
+    // Google answer can win and bypass its filtering entirely. With
+    // the two public defaults (Cloudflare / Google) racing is fine,
+    // because neither filters; with a custom primary, use it alone.
+    const isDefaultPrimary =
+      primary === "https://cloudflare-dns.com/dns-query";
+    if (!isDefaultPrimary) return [primary];
     // upstream to two resolvers on workers; since egress is free,
     // faster among the 2 should help lower tail latencies at zero-cost
-    return [primaryDohResolver(), secondaryDohResolver()];
+    return [primary, secondary];
   }
 
   return [primaryDohResolver()];

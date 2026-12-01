@@ -399,6 +399,11 @@ export default class EnvManager {
 
   // one of deno, nodejs, fastly, or cloudflare workers
   r() {
+    // Re-detect Workers live: this.runtime was captured at construction
+    // and can be "node" if wenv did not exist yet (see get()).
+    if (typeof globalThis !== "undefined" && globalThis.wenv) {
+      return "worker";
+    }
     return this.runtime;
   }
 
@@ -409,7 +414,21 @@ export default class EnvManager {
    */
   get(k) {
     let v = null;
-    if (this.runtime === "node") {
+    // Workers: env is delivered per-request via globalThis.wenv, which
+    // may not have existed when this manager was constructed. The
+    // webpack Workers bundle includes a Node polyfill that provides a
+    // `process` global, so _determineRuntime() can mis-detect the
+    // runtime as "node" at construction time and this.runtime then
+    // stays "node" forever. Always consult the live wenv first, so a
+    // dashboard variable such as CF_DNS_RESOLVER_URL is honoured even
+    // when the manager was built before wenv was set.
+    if (
+      typeof globalThis !== "undefined" &&
+      globalThis.wenv &&
+      globalThis.wenv[k] != null
+    ) {
+      v = globalThis.wenv[k];
+    } else if (this.runtime === "node") {
       v = process.env[k];
     } else if (this.runtime === "bun") {
       // bun.sh/guides/runtime/read-env
