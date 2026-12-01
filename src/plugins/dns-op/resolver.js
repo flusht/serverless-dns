@@ -268,8 +268,14 @@ export default class DNSResolver {
     /** @type{Response} */
     const res = promisedTasks[1].value;
 
-    if (fromMax) {
-      // blf would be eventually be init'd in the background
+    if (fromMax || isCustomPrimary) {
+      // blf would be eventually be init'd in the background.
+      // Same applies to a custom filtering primary: the upstream
+      // already filters, and the local blocklist check below is a
+      // no-op until the filter is ready. Without this, the custom
+      // branch throws "no blocklist-filter" and returns SERVFAIL
+      // for every query, because bw.init was only dispatched in
+      // the background and was never awaited here.
       isBlfSetup = true;
     } else if (!isBlfSetup && !isBlfDisabled) {
       this.log.d(rxid, "blocklist-filter downloaded and setup");
